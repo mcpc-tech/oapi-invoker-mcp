@@ -85,8 +85,13 @@ export function isScript(value: unknown): value is string {
 }
 
 /**
- * Processes template variables in a string value
- * Replaces {VAR_NAME} patterns with environment variable values
+ * Processes template variables in a string value.
+ * Replaces `{VAR_NAME}` with environment variable values.
+ *
+ * `${VAR_NAME}` is left untouched. Shell and CI configs (QCI pipeline_json)
+ * store that form as a literal to expand at build time. The `{VAR}` match
+ * sits inside it; substituting here deletes the placeholder, and if `VAR`
+ * is set in the process environment the secret is written into the payload.
  */
 export function processTemplateVariables(
   value: string,
@@ -94,7 +99,8 @@ export function processTemplateVariables(
 ): string {
   const templateRegex = /\{([A-Za-z_][A-Za-z0-9_]*)\}/g;
 
-  return value.replace(templateRegex, (_match, envVar) => {
+  return value.replace(templateRegex, (match, envVar, offset, source) => {
+    if (offset > 0 && source[offset - 1] === "$") return match;
     return env[envVar] || process.env[envVar] || "";
   });
 }

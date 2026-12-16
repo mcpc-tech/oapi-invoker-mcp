@@ -13,6 +13,43 @@ Deno.test("processRequestValues - handles static values", async () => {
   assertEquals(result.inputParams.name, "John");
 });
 
+Deno.test("processRequestValues - keeps ${VAR} inside nested user payloads", async () => {
+  Deno.env.set("GIT_TOKEN", "secret-token");
+  Deno.env.set("QCI_REPO", "should-not-bake");
+
+  const inputParams = {
+    pipeline_json: {
+      stages: [{
+        tasks: [{
+          cmds: [{
+            params: {
+              repo_url: "${QCI_REPO}",
+              repo_branch: "${QCI_REPO_BRANCH}",
+              token: "${GIT_TOKEN}",
+            },
+          }],
+        }],
+      }],
+    },
+    known: "{GIT_TOKEN}",
+  };
+
+  const result = await processRequestValues({}, {}, inputParams);
+  const pipeline = result.inputParams.pipeline_json as {
+    stages: Array<{
+      tasks: Array<{ cmds: Array<{ params: Record<string, string> }> }>;
+    }>;
+  };
+  const params = pipeline.stages[0].tasks[0].cmds[0].params;
+  assertEquals(params.repo_url, "${QCI_REPO}");
+  assertEquals(params.repo_branch, "${QCI_REPO_BRANCH}");
+  assertEquals(params.token, "${GIT_TOKEN}");
+  assertEquals(result.inputParams.known, "secret-token");
+
+  Deno.env.delete("GIT_TOKEN");
+  Deno.env.delete("QCI_REPO");
+});
+
 Deno.test("processRequestValues - handles template variables", async () => {
   Deno.env.set("TEST_VAR", "test-value");
 
