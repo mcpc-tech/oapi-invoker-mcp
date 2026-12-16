@@ -27,7 +27,21 @@ jobs:
         run: deno check
 
       - name: Publish to JSR
-        run: deno publish
+        run: |
+          set +e
+          deno publish
+          status=$?
+          set -e
+          if [ "$status" -eq 0 ]; then
+            exit 0
+          fi
+          name=$(deno eval "const c = JSON.parse(Deno.readTextFileSync('deno.json')); console.log(c.name)")
+          version=$(deno eval "const c = JSON.parse(Deno.readTextFileSync('deno.json')); console.log(c.version)")
+          if deno info "jsr:${name}@${version}" >/dev/null; then
+            echo "${name}@${version} is already on JSR"
+            exit 0
+          fi
+          exit "$status"
 
   publish-npm:
     runs-on: ubuntu-latest
@@ -53,7 +67,18 @@ jobs:
           registry-url: "https://registry.npmjs.org"
 
       - name: Run JSR to NPM conversion
-        run: npx -y @yaonyan/jsr2npm@latest
+        env:
+          # npm 12 defaults allow-remote to none, so jsr2npm cannot fetch the
+          # JSR tarball from npm.jsr.io (EALLOWREMOTE).
+          NPM_CONFIG_ALLOW_REMOTE: all
+        run: |
+          npx -y @yaonyan/jsr2npm@latest
+          shopt -s nullglob
+          dists=(__*_*/dist)
+          if [ "${#dists[@]}" -eq 0 ]; then
+            echo "jsr2npm did not produce a dist directory"
+            exit 1
+          fi
 
       - name: Publish to npm
         run: |
