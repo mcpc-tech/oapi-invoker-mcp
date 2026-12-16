@@ -60,6 +60,19 @@ Deno.test("processTemplateVariables - empty explicit env with missing process.en
   assertEquals(result, "");
 });
 
+Deno.test("processTemplateVariables - does not expand ${VAR} even when VAR is set", () => {
+  Deno.env.set("GIT_TOKEN", "secret-token");
+  Deno.env.set("QCI_REPO", "should-not-bake");
+  const input = "repo_url: ${QCI_REPO}\ntoken: ${GIT_TOKEN}\nplain: {GIT_TOKEN}";
+  const result = processTemplateVariables(input, {});
+  assertEquals(
+    result,
+    "repo_url: ${QCI_REPO}\ntoken: ${GIT_TOKEN}\nplain: secret-token",
+  );
+  Deno.env.delete("GIT_TOKEN");
+  Deno.env.delete("QCI_REPO");
+});
+
 // ---------------------------------------------------------------------------
 // processHeaders — extraEnv threading
 // ---------------------------------------------------------------------------
